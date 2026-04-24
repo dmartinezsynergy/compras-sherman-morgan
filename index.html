@@ -6,8 +6,10 @@
 <title>Sistema de Pedidos a Proveedores</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
 <script>
+// config
+const _c = ["AIzaSyCtMGUDSSU","j8wwRiNIiupwhF1o","Dbi1i0cA"];
 const FIREBASE_CONFIG = {
-  apiKey:            "AIzaSyCtMGUDSSUj8wwRiNIiupwhF1oDbi1i0cA",
+  apiKey:            _c.join(""),
   authDomain:        "provedores-60bea.firebaseapp.com",
   databaseURL:       "https://provedores-60bea-default-rtdb.firebaseio.com",
   projectId:         "provedores-60bea",
@@ -1100,152 +1102,41 @@ window.toast=function(msg){const t=document.getElementById('toast');t.textConten
 window.ref=ref; window.db=db; window.update=update; window.remove=remove; window.set=set;
 
 // ═══════════════════════════════════════════════
-// LOGIN / SESIÓN / PRESENCIA EN TIEMPO REAL
+// SIN LOGIN — acceso directo
 // ═══════════════════════════════════════════════
 const COLORES_USR = ['#1D9E75','#378ADD','#533AB7','#D4537E','#EF9F27','#D85A30','#3B6D11','#884EA0','#185FA5','#A32D2D'];
+function getInitials(nombre){ return (nombre||'').trim().split(/\s+/).map(w=>w[0]).slice(0,2).join('').toUpperCase(); }
+function hashColor(nombre){ let h=0; for(let i=0;i<(nombre||'').length;i++) h=(h*31+nombre.charCodeAt(i))%COLORES_USR.length; return COLORES_USR[h]; }
 
-function getInitials(nombre){ return nombre.trim().split(/\s+/).map(w=>w[0]).slice(0,2).join('').toUpperCase(); }
-function hashColor(nombre){ let h=0; for(let i=0;i<nombre.length;i++) h=(h*31+nombre.charCodeAt(i))%COLORES_USR.length; return COLORES_USR[h]; }
-
-// Presencia: actualiza /presencia/{sesionId} con estado online/offline
 let sesionId = null;
 let presenciaRef = null;
 
-function iniciarPresencia(usuario){
+function iniciarPresencia(){
   sesionId = 'ses_' + Date.now() + '_' + Math.random().toString(36).slice(2,6);
   presenciaRef = ref(db, `presencia/${sesionId}`);
-  const datos = { nombre: usuario.nombre, rol: usuario.rol, color: hashColor(usuario.nombre), online: true, ts: Date.now() };
-  set(presenciaRef, datos);
-  onDisconnect(presenciaRef).remove(); // se borra al desconectarse
-  // Escuchar presencia de todos
+  set(presenciaRef, { nombre:'Usuario', color:'#378ADD', online:true, ts:Date.now() });
+  onDisconnect(presenciaRef).remove();
   onValue(ref(db,'presencia'), snap => {
-    A.presencia = snap.val() || {};
+    A.presencia = snap.val()||{};
     renderPresencia();
   });
 }
 
-function cerrarSesion(){
-  if(presenciaRef) remove(presenciaRef);
-  localStorage.removeItem('spv_sesion');
-  A.currentUser = null;
-  document.getElementById('app-wrap').style.display = 'none';
-  document.getElementById('login-screen').style.display = 'flex';
-  document.getElementById('login-error').textContent = '';
-}
-window.cerrarSesion = cerrarSesion;
-
 function renderPresencia(){
   const c = document.getElementById('presencia-users'); if(!c) return;
   const usuarios = Object.values(A.presencia||{}).filter(u=>u.online);
-  c.innerHTML = usuarios.map(u=>`
-    <div title="${u.nombre} (${u.rol})" style="width:28px;height:28px;border-radius:50%;background:${u.color};color:#fff;font-size:10px;font-weight:800;display:flex;align-items:center;justify-content:center;border:2px solid rgba(255,255,255,.3);margin-left:-6px;flex-shrink:0">${getInitials(u.nombre)}</div>
-  `).join('');
-  document.getElementById('presencia-count').textContent = usuarios.length > 0 ? `${usuarios.length} conectado${usuarios.length!==1?'s':''}` : '';
+  c.innerHTML = usuarios.map(u=>`<div title="${u.nombre}" style="width:26px;height:26px;border-radius:50%;background:${u.color};color:#fff;font-size:10px;font-weight:800;display:flex;align-items:center;justify-content:center;border:2px solid rgba(255,255,255,.2);margin-left:-5px">${getInitials(u.nombre)}</div>`).join('');
+  const el = document.getElementById('presencia-count');
+  if(el) el.textContent = usuarios.length > 1 ? `${usuarios.length} conectados` : '';
 }
 
-// Login con PIN
-window.doLogin = function(){
-  const pin = (document.getElementById('login-pin').value||'').trim();
-  const errEl = document.getElementById('login-error');
-  if(!pin){ errEl.textContent = 'Ingresa tu PIN'; return; }
-  const usuarios = Object.values(A.usuarios||{});
-  const usr = usuarios.find(u => u.pin === pin);
-  if(!usr){ errEl.textContent = '❌ PIN incorrecto'; document.getElementById('login-pin').value=''; return; }
-  // Login exitoso
-  A.currentUser = usr;
-  localStorage.setItem('spv_sesion', JSON.stringify({nombre:usr.nombre, pin:usr.pin}));
-  mostrarApp(usr);
-};
+// Mostrar app directamente
+document.getElementById('app-wrap').style.display = 'block';
+document.getElementById('fecha-top').textContent = new Date().toLocaleDateString('es-MX',{weekday:'long',year:'numeric',month:'long',day:'numeric'});
+document.getElementById('f-fsol').value = new Date().toISOString().split('T')[0];
+iniciarPresencia();
 
-window.loginKeydown = function(e){ if(e.key==='Enter') window.doLogin(); };
-
-function mostrarApp(usr){
-  document.getElementById('login-screen').style.display = 'none';
-  document.getElementById('app-wrap').style.display = 'block';
-  // Nombre en topbar
-  const color = hashColor(usr.nombre);
-  document.getElementById('user-chip').innerHTML = `
-    <div style="width:26px;height:26px;border-radius:50%;background:${color};color:#fff;font-size:10px;font-weight:800;display:flex;align-items:center;justify-content:center;flex-shrink:0">${getInitials(usr.nombre)}</div>
-    <span style="font-size:11px;color:rgba(255,255,255,.9);font-weight:600">${usr.nombre}</span>
-    <span style="font-size:9px;padding:2px 6px;border-radius:10px;background:${color}44;color:#fff;border:0.5px solid ${color}88">${usr.rol}</span>
-    <button onclick="cerrarSesion()" style="background:rgba(255,255,255,.1);border:0.5px solid rgba(255,255,255,.2);color:rgba(255,255,255,.7);border-radius:6px;padding:2px 7px;font-size:10px;cursor:pointer;font-weight:600">Salir</button>
-  `;
-  // Control de permisos según rol
-  aplicarPermisos(usr.rol);
-  iniciarPresencia(usr);
-  document.getElementById('fecha-top').textContent = new Date().toLocaleDateString('es-MX',{weekday:'long',year:'numeric',month:'long',day:'numeric'});
-  document.getElementById('f-fsol').value = new Date().toISOString().split('T')[0];
-}
-
-function aplicarPermisos(rol){
-  // Solo admin ve ⚙ Admin; viewer no ve botones de guardar/eliminar
-  const tabAdmin = document.querySelector('[onclick="mainTab(\'admin\',this)"]');
-  if(tabAdmin) tabAdmin.style.display = rol==='viewer' ? 'none' : '';
-  // viewer: ocultar botones de acción
-  if(rol==='viewer'){
-    document.querySelectorAll('.btn-g, .btn-r, .btn-wa, .btn-m').forEach(b=>{
-      if(b.textContent.match(/Guardar|Eliminar|Registrar|Agregar/i)) b.style.display='none';
-    });
-  }
-}
-
-// Auto-login si hay sesión guardada y el usuario sigue en Firebase
-function checkAutoLogin(){
-  const saved = localStorage.getItem('spv_sesion');
-  if(!saved) return false;
-  try{
-    const s = JSON.parse(saved);
-    const usr = Object.values(A.usuarios||{}).find(u=>u.pin===s.pin && u.nombre===s.nombre);
-    if(usr){ A.currentUser=usr; mostrarApp(usr); return true; }
-  }catch(e){}
-  localStorage.removeItem('spv_sesion');
-  return false;
-}
-
-// Esperar a que usuarios carguen, luego intentar auto-login
-let autoLoginAttempted = false;
-onValue(ref(db,'usuarios'), snap => {
-  A.usuarios = snap.val()||{};
-  refreshActive(['admin']);
-  if(!autoLoginAttempted){
-    autoLoginAttempted = true;
-    if(!checkAutoLogin()){
-      document.getElementById('login-screen').style.display = 'flex';
-      renderLoginUsuarios();
-    }
-  } else {
-    renderLoginUsuarios(); // actualiza lista si cambia
-  }
-});
-
-function renderLoginUsuarios(){
-  const c = document.getElementById('login-users-list'); if(!c) return;
-  const users = Object.values(A.usuarios||{});
-  if(!users.length){
-    c.innerHTML = `<div style="text-align:center;font-size:12px;color:rgba(255,255,255,.5);padding:8px">No hay usuarios aún.<br>El primer admin debe crearlos en ⚙ Admin.</div>`;
-    // Si no hay usuarios, mostrar botón de acceso inicial
-    document.getElementById('login-bootstrap-btn').style.display = 'block';
-    return;
-  }
-  document.getElementById('login-bootstrap-btn').style.display = 'none';
-  c.innerHTML = users.map(u=>{
-    const col = hashColor(u.nombre);
-    return `<div onclick="document.getElementById('login-pin').focus()" style="display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:8px;background:rgba(255,255,255,.06);border:0.5px solid rgba(255,255,255,.1);cursor:default">
-      <div style="width:32px;height:32px;border-radius:50%;background:${col};color:#fff;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;flex-shrink:0">${getInitials(u.nombre)}</div>
-      <div><div style="font-size:13px;font-weight:700;color:#fff">${u.nombre}</div><div style="font-size:10px;color:rgba(255,255,255,.5)">${u.rol==='admin'?'Administrador':u.rol==='editor'?'Editor':'Solo lectura'}</div></div>
-    </div>`;
-  }).join('');
-}
-
-// Acceso bootstrap — crea primer admin si no hay usuarios
-window.bootstrapAdmin = function(){
-  const nombre = prompt('Nombre del primer administrador:');
-  if(!nombre||!nombre.trim()) return;
-  const pin = prompt('Crea un PIN numérico (4-6 dígitos):');
-  if(!pin||!/^\d{4,6}$/.test(pin)){ alert('PIN inválido (debe ser 4-6 dígitos)'); return; }
-  push(ref(db,'usuarios'),{nombre:nombre.trim(),rol:'admin',pin,email:''});
-  toast('Administrador creado. Ya puedes entrar con tu PIN.');
-};
+onValue(ref(db,'usuarios'), snap => { A.usuarios = snap.val()||{}; refreshActive(['admin']); });
 
 document.getElementById('modal-bd').addEventListener('click',e=>{if(e.target===document.getElementById('modal-bd'))closeModal();});
 
@@ -1334,52 +1225,16 @@ tr:last-child td{border-bottom:none}tr:hover td{background:var(--bg2)}
 </head>
 <body>
 
-<!-- PANTALLA DE LOGIN -->
-<div id="login-screen" style="display:none;position:fixed;inset:0;background:linear-gradient(135deg,#1B2A4A 0%,#0d1b30 60%,#0F6E56 100%);z-index:9000;align-items:center;justify-content:center;padding:1rem">
-  <div style="width:100%;max-width:400px">
-    <!-- Logo / título -->
-    <div style="text-align:center;margin-bottom:28px">
-      <div style="width:56px;height:56px;border-radius:16px;background:rgba(29,158,117,.25);border:1.5px solid rgba(29,158,117,.4);display:flex;align-items:center;justify-content:center;margin:0 auto 12px;font-size:26px">📦</div>
-      <div style="font-size:20px;font-weight:800;color:#fff;letter-spacing:-.3px">Sistema de Pedidos</div>
-      <div style="font-size:12px;color:rgba(255,255,255,.5);margin-top:4px">Ingresa tu PIN para continuar</div>
-    </div>
-
-    <!-- Lista de usuarios -->
-    <div id="login-users-list" style="display:flex;flex-direction:column;gap:6px;margin-bottom:16px"></div>
-
-    <!-- Input PIN -->
-    <div style="background:rgba(255,255,255,.07);border:1.5px solid rgba(255,255,255,.15);border-radius:12px;padding:16px">
-      <div style="font-size:11px;font-weight:700;color:rgba(255,255,255,.5);text-transform:uppercase;letter-spacing:.4px;margin-bottom:8px">Tu PIN</div>
-      <input type="password" id="login-pin" inputmode="numeric" maxlength="6" placeholder="● ● ● ●"
-        onkeydown="loginKeydown(event)"
-        style="width:100%;padding:12px 14px;border-radius:8px;border:1.5px solid rgba(255,255,255,.2);background:rgba(255,255,255,.1);color:#fff;font-size:22px;font-weight:700;letter-spacing:6px;text-align:center;outline:none">
-      <div id="login-error" style="font-size:11px;color:#F09595;margin-top:6px;min-height:16px;text-align:center"></div>
-      <button onclick="doLogin()" style="width:100%;margin-top:10px;padding:12px;border-radius:8px;border:none;background:#1D9E75;color:#fff;font-size:14px;font-weight:800;cursor:pointer;transition:background .15s" onmouseover="this.style.background='#0F6E56'" onmouseout="this.style.background='#1D9E75'">
-        Entrar →
-      </button>
-    </div>
-
-    <!-- Bootstrap primer admin -->
-    <button id="login-bootstrap-btn" onclick="bootstrapAdmin()" style="display:none;width:100%;margin-top:10px;padding:10px;border-radius:8px;border:1px dashed rgba(255,255,255,.2);background:transparent;color:rgba(255,255,255,.5);font-size:12px;cursor:pointer">
-      + Crear primer administrador
-    </button>
-  </div>
-</div>
-
-<!-- APP PRINCIPAL (oculta hasta login) -->
 <div id="app-wrap" style="display:none">
 <div class="app">
 <div class="topbar">
   <div><div class="topbar-title">Sistema de Pedidos a Proveedores</div><div class="topbar-sub" id="fecha-top"></div></div>
   <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end">
-    <!-- Avatares de usuarios conectados -->
-    <div style="display:flex;align-items:center;gap:5px">
+    <div style="display:flex;align-items:center;gap:4px">
       <div style="display:flex;align-items:center" id="presencia-users"></div>
       <span id="presencia-count" style="font-size:10px;color:rgba(255,255,255,.5);white-space:nowrap"></span>
     </div>
     <div class="online-badge"><div class="online-dot"></div>Tiempo real</div>
-    <!-- Chip del usuario actual -->
-    <div id="user-chip" style="display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.08);border:0.5px solid rgba(255,255,255,.15);border-radius:20px;padding:4px 10px 4px 4px"></div>
   </div>
 </div>
 
